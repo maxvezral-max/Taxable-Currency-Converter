@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Currency Analysis Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Courier New', monospace;
+            margin: 0;
+            padding: 20px;
+            background: #e8e8e8;
+            color: #222;
+            line-height: 1.5;
+        }
+        .dashboard {
+            max-width: 1400px;
+            margin: auto;
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            grid-template-rows: auto auto;
+            gap: 20px;
+        }
+        .panel {
+            background: white;
+            padding: 15px;
+            border-radius: 6px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            border: 1px solid #ccc;
+        }
+        .input-panel {
+            grid-column: 1;
+            grid-row: 1;
+        }
+        .metrics-panel {
+            grid-column: 1;
+            grid-row: 2;
+        }
+        .output-panel {
+            grid-column: 2;
+            grid-row: 1 / span 2;
+        }
+        h1, h2, h3 {
+            color: #0056b3;
+            margin-top: 0;
+            font-weight: bold;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+        }
+        select, input {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 10px;
+            border: 1px solid #aaa;
+            border-radius: 3px;
+            font-family: inherit;
+        }
+        button {
+            padding: 10px 15px;
+            background: #0056b3;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        button:hover {
+            background: #003d82;
+        }
+        .progress {
+            width: 100%;
+            height: 10px;
+            background: #ddd;
+            border-radius: 5px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+        .progress-bar {
+            height: 100%;
+            background: #0056b3;
+            width: 0%;
+            transition: width 0.5s;
+        }
+        .result {
+            background: #f7f7f7;
+            padding: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #0056b3;
+            font-size: 14px;
+            margin-top: 15px;
+        }
+        .log {
+            max-height: 200px;
+            overflow-y: auto;
+            background: #f9f9f9;
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid #ddd;
+            margin-top: 15px;
+        }
+        .log-entry {
+            background: white;
+            padding: 5px;
+            margin-bottom: 5px;
+            border-radius: 3px;
+            border: 1px solid #eee;
+            font-size: 12px;
+        }
+        .chart-container {
+            margin-top: 15px;
+        }
+        @media (max-width: 768px) {
+            .dashboard {
+                grid-template-columns: 1fr;
+                grid-template-rows: auto;
+            }
+            .input-panel, .metrics-panel {
+                grid-column: 1;
+            }
+            .output-panel {
+                grid-column: 1;
+                grid-row: 3;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <div class="panel input-panel">
+            <h2>Input Parameters</h2>
+            <label for="amount">Base Amount:</label>
+            <input type="number" id="amount" placeholder="e.g., 100.00" min="0" step="0.01">
+            
+            <label for="source">Source Currency:</label>
+            <select id="source"></select>
+            
+            <label for="target">Target Currency:</label>
+            <select id="target"></select>
+            
+            <button onclick="runAnalysis()">Execute Analysis</button>
+            <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
+        </div>
+        
+        <div class="panel metrics-panel">
+            <h2>Technical Metrics</h2>
+            <p id="metrics">No data yet. Run analysis to view metrics.</p>
+        </div>
+        
+        <div class="panel output-panel">
+            <h2>Data Analysis Output</h2>
+            <div id="result" class="result" style="display: none;"></div>
+            
+            <div class="chart-container">
+                <canvas id="rateChart"></canvas>
+            </div>
+            
+            <div class="log">
+                <h3>Analysis Log</h3>
+                <div id="log-entries"></div>
+                <button onclick="exportLog()">Export Log (CSV)</button>
+                <button onclick="clearLog()">Clear Log</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Currency and country lists (from your updated MATLAB code)
+        const currencies = [
+            'USD','EUR','INR','GBP','AUD','CAD','SGD','JPY','CNY','CHF',
+            'NZD','HKD','SEK','NOK','DKK','AED','SAR','ZAR','BRL','RUS',
+            'MXN','THB','IDR','MYR','KRW','PKR','EGP','NGN','BDT','LKR',
+            'PLN','TRY','VND','KWD','QAR','BHD','OMR','KES','TZS','UGX',
+            'ARS','COP','CLP','CZK','HUF','IL','MA','UA','RO','BGN',
+            'IS','HR','GH','ET','DZ','TN','MU','SC','NA','BW',
+            'RW','ZM','SS','DJ','SN','CM','PF','CD','LR','SL',
+            'GM','MW','GN','MZ','AO','SD','LY','IQ','IR','AF',
+            'KG','UZ','TJ','AZ','GE','MK','AL','BA','JO','LB',
+            'SY','YE','KH','LA','MM','MN','PG','FJ','WS','TO',
+            'VU','BB','JM','TT','BS','KY','GY','HT','DO'
+        ];
+        
+        const countryList = [
+            'US','EU','IN','GB','AU','CA','SG','JP','CN','CH',
+            'NZ','HK','SE','NO','DK','AE','SA','ZA','BR','RU',
+            'MX','TH','ID','MY','KR','PK','EG','NG','BD','LK',
+            'PL','TR','VN','KW','QA','BH','OM','KE','TZ','UG',
+            'AR','CO','CL','CZ','HU','IL','MA','UA','RO','BG',
+            'IS','HR','GH','ET','DZ','TN','MU','SC','NA','BW',
+            'RW','ZM','SS','DJ','SN','CM','PF','CD','LR','SL',
+            'GM','MW','GN','MZ','AO','SD','LY','IQ','IR','AF',
+            'KG','UZ','TJ','AZ','GE','MK','AL','BA','JO','LB',
+            'SY','YE','KH','LA','MM','MN','PG','FJ','WS','TO',
+            'VU','BB','JM','TT','BS','KY','GY','HT','DO'
+        ];
+
+        // Offline VAT/GST Database (from your MATLAB code)
+        const vatTable = new Map([
+            ['IN', 18], ['US', 0], ['EU', 21], ['GB', 20], ['AU', 10], ['CA', 5], ['SG', 8], ['JP', 10],
+            ['AE', 5], ['SA', 15], ['ZA', 15], ['BR', 17], ['RU', 20], ['CN', 13], ['CH', 7.7], ['NZ', 15],
+            ['MY', 6], ['TH', 7], ['ID', 11], ['KR', 10], ['PK', 17], ['EG', 14], ['BD', 15], ['LK', 12],
+            ['NG', 7.5], ['MX', 16], ['TR', 18], ['PH', 12]
+        ]);
+
+        // Populate dropdowns
+        const sourceSelect = document.getElementById('source');
+        const targetSelect = document.getElementById('target');
+        currencies.forEach((curr, index) => {
+            const option = document.createElement('option');
+            option.value = index;
+            option.text = `${index + 1}. ${curr}`;
+            sourceSelect.appendChild(option.cloneNode(true));
+            targetSelect.appendChild(option);
+        });
+
+        // Load log from localStorage
+        const logEntries = document.getElementById('log-entries');
+        let logs = JSON.parse(localStorage.getItem('conversionLogs')) || [];
+        logs.forEach(entry => addLogEntry(entry));
+
+        // Chart setup
+        const ctx = document.getElementById('rateChart').getContext('2d');
+        let rateChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Tax-Adjusted Converted Value (Base Amount)',
+                    data: [],
+                    borderColor: '#0056b3',
+                    backgroundColor: 'rgba(0, 86, 179, 0.1)',
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return `Value: ${context.parsed.y.toFixed(2)} ${destCode} (Rate: ${context.raw / amount.toFixed(2)})`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: { title: { display: true, text: 'Date' } },
+                    y: { title: { display: true, text: 'Converted Value (After Tax)' } }
+                }
+            }
+        });
+
+        async function runAnalysis() {
+            const amount = parseFloat(document.getElementById('amount').value);
+            const srcIndex = parseInt(document.getElementById('source').value);
+            const destIndex = parseInt(document.getElementById('target').value);
+            const resultDiv = document.getElementById('result');
+            const progressBar = document.getElementById('progress-bar');
+            const metricsDiv = document.getElementById('metrics');
+            
+            if (isNaN(amount) || amount < 0) {
+                resultDiv.innerHTML = '<p style="color: red;">Error: Invalid base amount.</p>';
+                resultDiv.style.display = 'block';
+                return;
+            }
+            
+            const srcCode = currencies[srcIndex];
+            const destCode = currencies[destIndex];
+            const countryISO = countryList[destIndex];
+            
+            progressBar.style.width = '0%';
+            resultDiv.innerHTML = '<p>Initializing analysis...</p>';
+            resultDiv.style.display = 'block';
+            
+            try {
+                // Simulate progress
+                progressBar.style.width = '25%';
+                await new Promise(resolve => setTimeout(resolve, 500));
+                
+                // Fetch current exchange rate
+                const fxResponse = await fetch(`https://api.frankfurter.app/latest?from=${srcCode}&to=${destCode}`);
+                if (!fxResponse.ok) throw new Error('Rate fetch failed');
+                const fxData = await fxResponse.json();
+                const liveRate = fxData.rates[destCode];
+                progressBar.style.width = '50%';
+                
+                // Fetch historical rates for chart (last 7 days)
+                const histResponse = await fetch(`https://api.frankfurter.app/${new Date(Date.now() - 7*24*60*60*1000).toISOString().split('T')[0]}..?from=${srcCode}&to=${destCode}`);
+                let histData = [];
+                if (histResponse.ok) {
+                    const histJson = await histResponse.json();
+                    histData = Object.entries(histJson.rates).map(([date, rates]) => ({ date, rate: rates[destCode] }));
+                    
+                    // Calculate tax-adjusted converted values
+                    const taxRate = vatTable.has(countryISO) ? vatTable.get(countryISO) / 100 : 0;
+                    const adjustedData = histData.map(d => ({
+                        date: d.date,
+                        value: (amount * d.rate) * (1 - taxRate)  // Converted amount minus tax
+                    }));
+                    
+                    rateChart.data.labels = adjustedData.map(d => d.date);
+                    rateChart.data.datasets[0].data = adjustedData.map(d => d.value);
+                    rateChart.update();
+                }
+                progressBar.style.width = '75%';
+                
+                const convertedAmount = amount * liveRate;
+                
+                // Offline VAT/GST lookup
+                let taxRate = 0;
+                let taxSource = 'Fallback (0%)';
+                if (vatTable.has(countryISO)) {
+                    taxRate = vatTable.get(countryISO) / 100;
+                    taxSource = 'Offline Database';
+                }
+                
+                const taxAmount = convertedAmount * taxRate;
+                const finalAmount = convertedAmount + taxAmount;
+                
+                // Calculate metrics
+                const volatility = histData.length > 1 ? (Math.max(...histData.map(d => d.rate)) - Math.min(...histData.map(d => d.rate))) / liveRate * 100 : 0;
+                metricsDiv.innerHTML = `
+                    <p>Current Rate: ${liveRate.toFixed(6)}</p>
+                    <p>Volatility (7d): ${volatility.toFixed(2)}%</p>
+                    <p>Tax Impact: ${(taxRate * 100).toFixed(2)}%</p>
+                    <p>Data Points: ${histData.length}</p>
+                `;
+                
+                // Display results
+                resultDiv.innerHTML = `
+                    <h3>Analysis Result</h3>
+                    <p>Base Input: ${amount.toFixed(2)} ${srcCode}</p>
+                    <p>Exchange Rate: 1 ${srcCode} = ${liveRate.toFixed(6)} ${destCode}</p>
+                    <p>Converted Value: ${convertedAmount.toFixed(4)} ${destCode}</p>
+                    <p>Tax Rate (${taxSource}): ${(taxRate * 100).toFixed(2)}%</p>
+                    <p>Tax Amount: ${taxAmount.toFixed(4)} ${destCode}</p>
+                    <p><strong>Final Output: ${finalAmount.toFixed(4)} ${destCode}</strong></p>
+                    <hr>
+                    <p>Source: Frankfurter API | Country: ${countryISO} | Timestamp: ${new Date().toISOString()}</p>
+                `;
+                
+                // Add to log
+                const logEntry = `${new Date().toLocaleString()}: ${amount} ${srcCode} → ${finalAmount.toFixed(2)} ${destCode} (Rate: ${liveRate.toFixed(6)})`;
+                addLogEntry(logEntry);
+                logs.push(logEntry);
+                localStorage.setItem('conversionLogs', JSON.stringify(logs.slice(-20))); // Keep last 20
+                
+                progressBar.style.width = '100%';
+            } catch (error) {
+                resultDiv.innerHTML = `<p style="color: red;">Error: ${error.message}.</p>`;
+                progressBar.style.width = '0%';
+            }
+        }
+
+        function addLogEntry(entry) {
+            const div = document.createElement('div');
+            div.className = 'log-entry';
+            div.textContent = entry;
+            logEntries.appendChild(div);
+        }
+
+        function exportLog() {
+            const csv = 'Timestamp,Entry\n' + logs.map(log => `"${log}"`).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'analysis_log.csv';
+            a.click();
+        }
+
+        function clearLog() {
+            logs = [];
+            localStorage.removeItem('conversionLogs');
+            logEntries.innerHTML = '';
+        }
+    </script>
+</body>
+</html>
